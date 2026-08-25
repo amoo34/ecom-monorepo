@@ -1,0 +1,15 @@
+{
+  "name": "@saga/api-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@saga/observability": "1.0.0",
+    "@saga/shared": "1.0.0",
+    "express": "^5.0.1"
+  }
+}

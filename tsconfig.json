@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@saga/shared": ["packages/shared/src/index.ts"],
+      "@saga/observability": ["packages/observability/src/index.ts"],
+      "@saga/events": ["packages/events/src/index.ts"]
+    }
+  },
+  "include": [
+    "apps/**/src/**/*.ts",
+    "packages/**/src/**/*.ts",
+    "services/**/src/**/*.ts",
+    "tools/**/src/**/*.ts"
+  ]
+}

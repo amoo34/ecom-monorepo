@@ -1,0 +1,60 @@
+# ---------------------------------------------------------------------------
+# Hot-reload override. Layer on top of docker-compose.yml:
+#
+#     npm run docker:dev          (or: docker compose -f docker-compose.yml \
+#                                        -f docker-compose.dev.yml up -d)
+#
+# Bind-mounts your source into the containers and swaps `start` for `dev`
+# (tsx watch), so saving a file reloads that service in about a second instead
+# of needing a 30-second image rebuild.
+#
+# REQUIRES that Docker can see this directory. Docker Desktop shares only a
+# fixed list of host paths with its VM -- if you get "mounts denied", add this
+# project's folder under:
+#     Docker Desktop -> Settings -> Resources -> File Sharing
+#
+# The system Docker daemon (`docker context use default`) has no such
+# restriction, because it runs containers directly on your kernel with no VM
+# in between.
+#
+# node_modules is deliberately NOT mounted: the copy in the image is built for
+# Alpine Linux, and mounting your host's copy over it would break native
+# modules like pg.
+# ---------------------------------------------------------------------------
+name: saga-ecommerce
+
+x-dev-mounts: &dev-mounts
+  volumes:
+    - ./services:/app/services
+    - ./packages:/app/packages
+    - ./apps:/app/apps
+    - ./tools:/app/tools
+
+services:
+  api-gateway:
+    <<: *dev-mounts
+    command: ["npm", "run", "dev", "-w", "@saga/api-gateway"]
+  order-service:
+    <<: *dev-mounts
+    command: ["npm", "run", "dev", "-w", "@saga/order-service"]
+  inventory-service:
+    <<: *dev-mounts
+    command: ["npm", "run", "dev", "-w", "@saga/inventory-service"]
+  payment-service:
+    <<: *dev-mounts
+    command: ["npm", "run", "dev", "-w", "@saga/payment-service"]
+  shipping-service:
+    <<: *dev-mounts
+    command: ["npm", "run", "dev", "-w", "@saga/shipping-service"]
+  notification-service:
+    <<: *dev-mounts
+    command: ["npm", "run", "dev", "-w", "@saga/notification-service"]
+  saga-orchestrator:
+    <<: *dev-mounts
+    command: ["npm", "run", "dev", "-w", "@saga/saga-orchestrator"]
+  control-panel:
+    <<: *dev-mounts
+    command: ["npm", "run", "dev", "-w", "@saga/control-panel"]
+  storefront:
+    <<: *dev-mounts
+    command: ["npm", "run", "dev", "-w", "@saga/storefront"]

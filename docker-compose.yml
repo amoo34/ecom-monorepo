@@ -1,0 +1,331 @@
+# ---------------------------------------------------------------------------
+# Infrastructure only.
+#
+# The six Postgres containers are the whole point of this file: "database per
+# service" is not a naming convention here, it is six separate database SERVERS,
+# each with its own credentials, its own port, its own volume, its own process.
+#
+# order-service physically CANNOT write a JOIN against inventory's tables.
+# There is no connection string that reaches both. That is the constraint that
+# creates the distributed-transaction problem this whole project exists to study.
+#
+# Application services run on the host (npm run dev), not in containers, so you
+# can attach a debugger and read logs without a container in the way.
+#
+# NOTE: host port 5432 is usually taken by a local Postgres install, so the
+# service databases start at 5433.
+# ---------------------------------------------------------------------------
+name: saga-ecommerce
+
+# Shared build + runtime config for the nine application containers.
+x-app-common: &app-common
+  build:
+    context: .
+    dockerfile: infrastructure/docker/Dockerfile
+  image: saga-ecommerce-app:latest
+  restart: unless-stopped
+  # NO bind mounts here on purpose: the code lives in the image, so this file
+  # works on any Docker setup. Docker Desktop only shares a fixed set of host
+  # paths with its VM, and a project outside them (like /media/...) fails with
+  # "mounts denied".
+  #
+  # For hot reload while you edit, layer the dev override on top:
+  #     npm run docker:dev
+  # See docker-compose.dev.yml.
+
+x-app-env: &app-env
+  NODE_ENV: development
+  LOG_LEVEL: info
+  LOG_PRETTY: "true"
+
+x-postgres-common: &postgres-common
+  image: postgres:16-alpine
+  restart: unless-stopped
+  # Small shared_buffers: we are running six of these on a laptop.
+  command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=50"]
+
+services:
+  # ---- one database server per service ------------------------------------
+  order-db:
+    <<: *postgres-common
+    container_name: saga-order-db
+    environment:
+      POSTGRES_USER: order_user
+      POSTGRES_PASSWORD: order_pass
+      POSTGRES_DB: order_db
+    ports: ["5433:5432"]
+    volumes: ["order-db-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U order_user -d order_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  inventory-db:
+    <<: *postgres-common
+    container_name: saga-inventory-db
+    environment:
+      POSTGRES_USER: inventory_user
+      POSTGRES_PASSWORD: inventory_pass
+      POSTGRES_DB: inventory_db
+    ports: ["5434:5432"]
+    volumes: ["inventory-db-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inventory_user -d inventory_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  payment-db:
+    <<: *postgres-common
+    container_name: saga-payment-db
+    environment:
+      POSTGRES_USER: payment_user
+      POSTGRES_PASSWORD: payment_pass
+      POSTGRES_DB: payment_db
+    ports: ["5435:5432"]
+    volumes: ["payment-db-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payment_user -d payment_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  shipping-db:
+    <<: *postgres-common
+    container_name: saga-shipping-db
+    environment:
+      POSTGRES_USER: shipping_user
+      POSTGRES_PASSWORD: shipping_pass
+      POSTGRES_DB: shipping_db
+    ports: ["5436:5432"]
+    volumes: ["shipping-db-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shipping_user -d shipping_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  notification-db:
+    <<: *postgres-common
+    container_name: saga-notification-db
+    environment:
+      POSTGRES_USER: notification_user
+      POSTGRES_PASSWORD: notification_pass
+      POSTGRES_DB: notification_db
+    ports: ["5437:5432"]
+    volumes: ["notification-db-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U notification_user -d notification_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Saga state is data too, and it needs an owner. From Phase 4 the saga
+  # orchestrator owns this one. It sits idle until then.
+  saga-db:
+    <<: *postgres-common
+    container_name: saga-saga-db
+    environment:
+      POSTGRES_USER: saga_user
+      POSTGRES_PASSWORD: saga_pass
+      POSTGRES_DB: saga_db
+    ports: ["5438:5432"]
+    volumes: ["saga-db-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U saga_user -d saga_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # ---- messaging (used from Phase 6) --------------------------------------
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: saga-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: saga
+      RABBITMQ_DEFAULT_PASS: saga_pass
+    ports:
+      - "5672:5672"    # AMQP
+      - "15672:15672"  # management UI -> http://localhost:15672  (saga / saga_pass)
+    volumes: ["rabbitmq-data:/var/lib/rabbitmq"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  # ---- failure-injection switchboard + caches (used from Phase 10) --------
+  redis:
+    image: redis:7-alpine
+    container_name: saga-redis
+    restart: unless-stopped
+    ports: ["6379:6379"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # ==========================================================================
+  # APPLICATION CONTAINERS
+  #
+  # All nine share ONE image (saga-ecommerce-app) and differ only by `command`
+  # and environment. Docker builds it once.
+  #
+  # Two things change versus running on the host, and both are worth noticing:
+  #
+  # 1. HOSTNAMES. Inside this network, services find each other by their
+  #    COMPOSE SERVICE NAME -- `http://order-service:3001`, not `localhost`.
+  #    Each container has its own localhost, so `localhost:3001` inside
+  #    payment-service would mean "payment-service itself, on port 3001", and
+  #    resolve to nothing. Docker runs a DNS server on the network that turns
+  #    `order-service` into that container's IP.
+  #
+  # 2. DATABASE PORTS. Inside the network, Postgres is on its real port 5432.
+  #    The 5433-5438 mappings exist only for tools running on YOUR machine
+  #    (the lab CLI, psql, a GUI client), because all six cannot share 5432
+  #    on the host.
+  #
+  # The exception that proves the rule: GATEWAY_URL for the two frontends is
+  # `http://localhost:3000`, NOT `http://api-gateway:3000`. That value is not
+  # used by the container -- it is shipped to your BROWSER, which runs on your
+  # laptop and has no idea this Docker network exists.
+  # ==========================================================================
+
+  api-gateway:
+    <<: *app-common
+    container_name: saga-api-gateway
+    command: ["npm", "run", "start", "-w", "@saga/api-gateway"]
+    ports: ["3000:3000"]
+    environment:
+      <<: *app-env
+      PORT: "3000"
+      ORDER_SERVICE_URL: http://order-service:3001
+      INVENTORY_SERVICE_URL: http://inventory-service:3002
+      PAYMENT_SERVICE_URL: http://payment-service:3003
+      SHIPPING_SERVICE_URL: http://shipping-service:3004
+      NOTIFICATION_SERVICE_URL: http://notification-service:3005
+      SAGA_ORCHESTRATOR_URL: http://saga-orchestrator:3006
+
+  order-service:
+    <<: *app-common
+    container_name: saga-order-service
+    command: ["npm", "run", "start", "-w", "@saga/order-service"]
+    ports: ["3001:3001"]
+    environment:
+      <<: *app-env
+      PORT: "3001"
+      DATABASE_URL: postgres://order_user:order_pass@order-db:5432/order_db
+      DATABASE_NAME: order_db
+      INVENTORY_SERVICE_URL: http://inventory-service:3002
+      SAGA_ORCHESTRATOR_URL: http://saga-orchestrator:3006
+    depends_on:
+      order-db: { condition: service_healthy }
+
+  inventory-service:
+    <<: *app-common
+    container_name: saga-inventory-service
+    command: ["npm", "run", "start", "-w", "@saga/inventory-service"]
+    ports: ["3002:3002"]
+    environment:
+      <<: *app-env
+      PORT: "3002"
+      DATABASE_URL: postgres://inventory_user:inventory_pass@inventory-db:5432/inventory_db
+      DATABASE_NAME: inventory_db
+    depends_on:
+      inventory-db: { condition: service_healthy }
+
+  payment-service:
+    <<: *app-common
+    container_name: saga-payment-service
+    command: ["npm", "run", "start", "-w", "@saga/payment-service"]
+    ports: ["3003:3003"]
+    environment:
+      <<: *app-env
+      PORT: "3003"
+      DATABASE_URL: postgres://payment_user:payment_pass@payment-db:5432/payment_db
+      DATABASE_NAME: payment_db
+    depends_on:
+      payment-db: { condition: service_healthy }
+
+  shipping-service:
+    <<: *app-common
+    container_name: saga-shipping-service
+    command: ["npm", "run", "start", "-w", "@saga/shipping-service"]
+    ports: ["3004:3004"]
+    environment:
+      <<: *app-env
+      PORT: "3004"
+      DATABASE_URL: postgres://shipping_user:shipping_pass@shipping-db:5432/shipping_db
+      DATABASE_NAME: shipping_db
+    depends_on:
+      shipping-db: { condition: service_healthy }
+
+  notification-service:
+    <<: *app-common
+    container_name: saga-notification-service
+    command: ["npm", "run", "start", "-w", "@saga/notification-service"]
+    ports: ["3005:3005"]
+    environment:
+      <<: *app-env
+      PORT: "3005"
+      DATABASE_URL: postgres://notification_user:notification_pass@notification-db:5432/notification_db
+      DATABASE_NAME: notification_db
+    depends_on:
+      notification-db: { condition: service_healthy }
+
+  saga-orchestrator:
+    <<: *app-common
+    container_name: saga-orchestrator
+    command: ["npm", "run", "start", "-w", "@saga/saga-orchestrator"]
+    ports: ["3006:3006"]
+    environment:
+      <<: *app-env
+      PORT: "3006"
+      DATABASE_URL: postgres://saga_user:saga_pass@saga-db:5432/saga_db
+      DATABASE_NAME: saga_db
+      ORDER_SERVICE_URL: http://order-service:3001
+      INVENTORY_SERVICE_URL: http://inventory-service:3002
+      PAYMENT_SERVICE_URL: http://payment-service:3003
+      SHIPPING_SERVICE_URL: http://shipping-service:3004
+      NOTIFICATION_SERVICE_URL: http://notification-service:3005
+      # Artificial pause between saga steps so you can watch states change.
+      SAGA_STEP_DELAY_MS: "700"
+    depends_on:
+      saga-db: { condition: service_healthy }
+
+  # ---- browser clients -----------------------------------------------------
+  # GATEWAY_URL is localhost:3000 because it is handed to YOUR BROWSER.
+  control-panel:
+    <<: *app-common
+    container_name: saga-control-panel
+    command: ["npm", "run", "start", "-w", "@saga/control-panel"]
+    ports: ["3007:3007"]
+    environment:
+      <<: *app-env
+      PORT: "3007"
+      GATEWAY_URL: http://localhost:3000
+
+  storefront:
+    <<: *app-common
+    container_name: saga-storefront
+    command: ["npm", "run", "start", "-w", "@saga/storefront"]
+    ports: ["3008:3008"]
+    environment:
+      <<: *app-env
+      PORT: "3008"
+      GATEWAY_URL: http://localhost:3000
+
+
+volumes:
+  order-db-data:
+  inventory-db-data:
+  payment-db-data:
+  shipping-db-data:
+  notification-db-data:
+  saga-db-data:
+  rabbitmq-data:
+  redis-data:

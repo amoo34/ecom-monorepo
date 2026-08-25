@@ -1,0 +1,9 @@
+# node_modules is installed INSIDE the image, never copied from the host.
+# The host copy is built for your OS; the image needs Alpine-linux binaries.
+node_modules
+**/node_modules
+
+dist
+*.log
+.git
+.DS_Store

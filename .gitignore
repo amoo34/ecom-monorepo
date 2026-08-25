@@ -1,0 +1,15 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+.tsbuildinfo
+
+# NOTE: services/*/.env IS committed on purpose.
+# These are throwaway credentials for a local learning lab, and keeping them in
+# the repo means "clone and run" works with no setup step. Each service gets its
+# own .env holding only its own database credentials -- order-service does not
+# possess inventory's password. That is part of the lesson, not an oversight.
+.env
+!services/*/.env
+!tools/*/.env
+!apps/*/.env

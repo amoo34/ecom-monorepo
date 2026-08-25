@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Northwind Supply — developer gear</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<div class="demo-strip">
+  <b>Demo shop.</b> No real money, no real products. Everything here runs against the saga lab.
+  <a href="http://localhost:3007" target="_blank">open the operator panel →</a>
+</div>
+
+<header class="topbar">
+  <a class="logo" href="#/">
+    <span class="logo-mark">◆</span> Northwind Supply
+  </a>
+  <nav>
+    <a href="#/">Shop</a>
+    <a href="#/orders">My orders</a>
+  </nav>
+  <button id="cartBtn" class="cart-btn">
+    Cart <span id="cartCount" class="cart-count">0</span>
+  </button>
+</header>
+
+<main id="view"></main>
+
+<!-- cart drawer -->
+<div id="scrim" class="scrim"></div>
+<aside id="cart" class="drawer">
+  <div class="drawer-head">
+    <h2>Your cart</h2>
+    <button id="cartClose" class="icon-btn">✕</button>
+  </div>
+  <div id="cartBody" class="drawer-body"></div>
+  <div id="cartFoot" class="drawer-foot"></div>
+</aside>
+
+<footer class="foot">
+  <span>Northwind Supply — a fictional shop for a distributed-systems lab.</span>
+</footer>
+
+<script src="/config.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>saga-ecommerce · control panel</title>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<header>
+  <div class="brand">saga-ecommerce <span>control panel</span></div>
+  <div class="phase-chip" id="phase">Phase 5</div>
+  <div class="spacer"></div>
+  <div class="health" id="health"></div>
+  <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)">
+    <input type="checkbox" id="auto" checked style="width:auto;padding:0"> live
+  </label>
+  <button id="refresh">refresh</button>
+</header>
+
+<main>
+  <!-- ================= left column ================= -->
+  <div class="stack">
+    <section class="panel">
+      <h2>Catalog &amp; stock <span class="owner">inventory-service</span></h2>
+      <div class="panel-body" id="catalog"><div class="empty-state">loading…</div></div>
+    </section>
+
+    <section class="panel">
+      <h2>New order <span class="owner">order-service</span></h2>
+      <div class="panel-body">
+        <div class="field">
+          <label for="customer">customer id</label>
+          <input id="customer" value="cust-demo">
+        </div>
+        <div class="field">
+          <label for="mode">coordination mode</label>
+          <select id="mode">
+            <option value="ORCHESTRATED">ORCHESTRATED — saga + compensation</option>
+            <option value="NAIVE">NAIVE — no compensation (breaks)</option>
+            <option value="CHOREOGRAPHED" disabled>CHOREOGRAPHED — Phase 11</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>inject failure</label>
+          <div class="sims">
+            <label><input type="checkbox" data-sim="inventory" value="fail"> inventory fails</label>
+            <label><input type="checkbox" data-sim="payment" value="fail"> payment declined</label>
+            <label><input type="checkbox" data-sim="payment" value="timeout"> payment times out</label>
+            <label><input type="checkbox" data-sim="payment" value="lost_response"> payment charged, response lost</label>
+            <label><input type="checkbox" data-sim="shipping" value="fail"> shipping fails</label>
+            <label><input type="checkbox" data-sim="refund" value="fail"> refund fails too</label>
+            <label><input type="checkbox" data-sim="notification" value="duplicate"> duplicate email</label>
+          </div>
+        </div>
+        <div class="field">
+          <label>items</label>
+          <div id="cart"><div class="hint">click <b>+ add</b> on a product above</div></div>
+        </div>
+        <button class="primary" id="place" style="width:100%">Place order</button>
+        <div class="hint" id="placeHint"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= right column ================= -->
+  <div class="stack">
+    <div class="banner" id="phaseBanner"></div>
+
+    <section class="panel">
+      <h2>Orders <span class="owner">order_db</span></h2>
+      <div id="orders"><div class="empty-state">loading…</div></div>
+    </section>
+
+    <section class="panel" id="detailPanel" style="display:none">
+      <h2>Order detail <span class="owner">assembled from 7 services</span></h2>
+      <div id="detail"></div>
+    </section>
+  </div>
+</main>
+
+<script src="/config.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

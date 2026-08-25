@@ -1,0 +1,51 @@
+{
+  "name": "saga-ecommerce",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A microservices lab for learning the Saga pattern by breaking things on purpose",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "services/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "docker:build": "DOCKER_CONTEXT=desktop-linux docker build -f infrastructure/docker/Dockerfile -t saga-ecommerce-app:latest .",
+    "docker:up": "DOCKER_CONTEXT=desktop-linux docker compose up -d --no-build",
+    "docker:dev": "DOCKER_CONTEXT=desktop-linux docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --no-build",
+    "docker:down": "DOCKER_CONTEXT=desktop-linux docker compose down",
+    "docker:logs": "DOCKER_CONTEXT=desktop-linux docker compose logs -f --tail=50",
+    "docker:ps": "DOCKER_CONTEXT=desktop-linux docker compose ps",
+    "docker:nuke": "DOCKER_CONTEXT=desktop-linux docker compose down -v",
+    "infra:up": "DOCKER_CONTEXT=desktop-linux docker compose up -d",
+    "infra:down": "DOCKER_CONTEXT=desktop-linux docker compose down",
+    "infra:nuke": "DOCKER_CONTEXT=desktop-linux docker compose down -v",
+    "infra:ps": "DOCKER_CONTEXT=desktop-linux docker compose ps",
+    "infra:logs": "DOCKER_CONTEXT=desktop-linux docker compose logs -f",
+    "migrate": "npm run migrate --workspaces --if-present",
+    "seed": "npm run seed --workspaces --if-present",
+    "dev": "concurrently -k -n shop,panel,gateway,saga,order,inventory,payment,shipping,notify -c greenBright,white,cyan,red,green,yellow,magenta,blue,gray \"npm:dev:shop\" \"npm:dev:panel\" \"npm:dev:gateway\" \"npm:dev:saga\" \"npm:dev:order\" \"npm:dev:inventory\" \"npm:dev:payment\" \"npm:dev:shipping\" \"npm:dev:notify\"",
+    "dev:shop": "npm run dev -w @saga/storefront",
+    "dev:panel": "npm run dev -w @saga/control-panel",
+    "dev:gateway": "npm run dev -w @saga/api-gateway",
+    "dev:saga": "npm run dev -w @saga/saga-orchestrator",
+    "dev:order": "npm run dev -w @saga/order-service",
+    "dev:inventory": "npm run dev -w @saga/inventory-service",
+    "dev:payment": "npm run dev -w @saga/payment-service",
+    "dev:shipping": "npm run dev -w @saga/shipping-service",
+    "dev:notify": "npm run dev -w @saga/notification-service",
+    "lab": "npm run --silent start -w @saga/lab --",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
